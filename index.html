@@ -7,13 +7,13 @@
 <style>
 :root{
   color-scheme:light;
-  --o:#7b1f1f;
-  --od:#5c1616;
-  --b:#1e3a5f;
-  --d:#25638f;
-  --nv:#0f2942;
-  --q:#e3f0f1;
-  --qb:#a7c9cd;
+  --o:#fc671a;
+  --od:#e25610;
+  --b:#2b77f5;
+  --d:#1e6bb8;
+  --nv:#1d2d50;
+  --q:#cde6e8;
+  --qb:#9fc4c8;
   --g:#f8f9fa;
   --bd:#dee2e6;
   --ok:#d7f0dc;
@@ -253,8 +253,7 @@ function getProfKey(i){
 }
 function showToast(html, ms=9000){ const old=$('profToast'); if(old) old.remove(); const t=document.createElement('div'); t.id='profToast'; t.className='toast'; t.innerHTML=html+'<button type="button" onclick="this.parentElement.remove()" aria-label="Fermer">✕</button>'; document.body.appendChild(t); if(ms>0) setTimeout(()=>{ if($('profToast')===t) t.remove(); }, ms); }
 
-const STORE_KEY = 'atj_exam_state_v2';
-const PROFILE_KEY = 'atj_exam_student_profile';
+const STORE_KEY = 'exam_sim_state_v2';
 
 const PACES = {
   exam: {label:'Examen', desc:'1,5 min/Q + 0,3 min/Q (révision)', m1:90, m2:18},
@@ -279,7 +278,8 @@ const shuffle = arr => {const a=arr.slice();for(let i=a.length-1;i>0;i--){const 
 // Safe localStorage wrapper with in-memory fallback
 let MEM_STORE = null;
 function saveState(){
-  const data = JSON.stringify({U:S.U, pace:S.pace, mode:S.mode, done:S.done, C:S.C, ended:S.ended, rubric:S.rubric, filter:S.filter, activeMod:S.activeMod, keys:PROF_KEYS});
+  const anonU = S.U ? {name:'Étudiant Démo'} : null;
+  const data = JSON.stringify({U:anonU, pace:S.pace, mode:S.mode, done:S.done, C:S.C, ended:S.ended, rubric:S.rubric, filter:S.filter, activeMod:S.activeMod, keys:PROF_KEYS});
   MEM_STORE = data;
   try{ localStorage.setItem(STORE_KEY, data); }catch(_){}
 }
@@ -295,25 +295,7 @@ function clearState(){
   try{ localStorage.removeItem(STORE_KEY); }catch(_){}
 }
 
-let MEM_PROFILE = null;
-let autoLoggedIn = false;
 let pendingKeyBlanc = null;
-function saveProfile(obj){
-  const data = JSON.stringify(obj);
-  MEM_PROFILE = data;
-  try{ localStorage.setItem(PROFILE_KEY, data); }catch(_){}
-}
-function loadProfile(){
-  let raw = null;
-  try{ raw = localStorage.getItem(PROFILE_KEY); }catch(_){}
-  if(!raw) raw = MEM_PROFILE;
-  if(!raw) return null;
-  try{ return JSON.parse(raw); }catch(_){ return null; }
-}
-function clearProfile(){
-  MEM_PROFILE = null;
-  try{ localStorage.removeItem(PROFILE_KEY); }catch(_){}
-}
 
 let S = {
   U: null,
@@ -331,13 +313,11 @@ let selectedChip = null;
 
 function init(){
   const saved = loadState();
-  const savedProfile = loadProfile();
   if(saved && saved.keys) PROF_KEYS = saved.keys;
   if(saved && saved.U && !saved.ended){
-    S = Object.assign(S, saved);
+    S = Object.assign(S, saved, {U:{name:'Étudiant Démo', code:'DEMO'}});
     if(!S.activeMod) S.activeMod = 'physio';
     if(S.C && (!BLANCS[S.C.i] || !Array.isArray(S.C.order))) S.C = null;
-    autoLoggedIn = !!(savedProfile && savedProfile.verified);
     head();
     if(S.C){
       startTimer();
@@ -348,24 +328,10 @@ function init(){
     return;
   }
   if(saved && saved.U && saved.ended){
-    S = Object.assign(S, saved);
+    S = Object.assign(S, saved, {U:{name:'Étudiant Démo', code:'DEMO'}});
     if(!S.activeMod) S.activeMod = 'physio';
-    autoLoggedIn = !!(savedProfile && savedProfile.verified);
     head();
     resultsView(S.activeMod);
-    return;
-  }
-  if(savedProfile && savedProfile.verified){
-    if(saved){
-      S = Object.assign(S, saved);
-      if(!S.activeMod) S.activeMod = 'physio';
-    }
-    S.U = { email: savedProfile.email || '', cne: savedProfile.code || '', name: savedProfile.name || 'Étudiant Test' };
-    S.ended = false;
-    autoLoggedIn = true;
-    saveState();
-    head();
-    courses();
     return;
   }
   login();
@@ -375,7 +341,7 @@ function head(){
   const logged = !!S.U;
   $('menuBtn').hidden = !logged;
   $('head').innerHTML = logged
-    ? `<div class="head"><div class="av">${E(S.U.name.slice(0,2).toUpperCase())}</div><div>${E(S.U.name)} / CNE : ${E(S.U.cne.toUpperCase())}</div></div>`
+    ? `<div class="head"><div class="av">${E((S.U.name||'ÉD').slice(0,2).toUpperCase())}</div><div>${E(S.U.name||'Étudiant Démo')} / Session : ${E(S.U.code||'DEMO')}</div></div>`
     : '';
   $('ses').innerHTML = logged
     ? (S.ended
@@ -423,11 +389,11 @@ function renderDrawer(){
     <hr style="border:0;border-top:1px solid #ddd;margin:10px 0">
     ${listHtml}
     <hr style="border:0;border-top:1px solid #ddd;margin:10px 0">
-    <div style="font-size:12px;font-weight:700;color:var(--mu);margin:4px 0">Compte &amp; progression</div>
+    <div style="font-size:12px;font-weight:700;color:var(--mu);margin:4px 0">Progression locale (anonyme)</div>
     <div class="drawer-item"><button onclick="toggleDrawer(false);exportProgress()">Exporter ma progression (.json)</button></div>
     <div class="drawer-item"><button onclick="toggleDrawer(false);triggerImportProgress()">Importer ma progression (.json)</button></div>
     <input type="file" id="importProgressFile" accept=".json,application/json" style="display:none" onchange="importProgress(this)">
-    <div class="drawer-item"><button onclick="toggleDrawer(false);resetLogin()" style="color:#a53814">Changer d’étudiant / Réinitialiser le login</button></div>
+    <div class="drawer-item"><button onclick="toggleDrawer(false);resetAll()" style="color:var(--od)">Réinitialiser la progression locale</button></div>
   `;
 }
 
@@ -462,27 +428,30 @@ function login(){
   const hasResume = saved && saved.U && !saved.ended && (Object.keys(saved.done||{}).length || saved.C);
   $('m').innerHTML = `
     <div class="box login">
-      <h2>Connexion à Centre d’examen C.E</h2>
+      <h2 style="margin-bottom:6px">Accès au simulateur d’examen</h2>
+      <div style="background:#eef5fc;border:1px solid #b6d4f2;border-left:4px solid var(--d);border-radius:4px;padding:7px 10px;margin:0 0 12px;font-size:11.5px;color:var(--nv);line-height:1.45">
+        <b>Écran de simulation pédagogique</b> — Ne saisissez <b>pas</b> votre véritable e-mail académique, votre vrai mot de passe ni votre CNE. Les champs ci-dessous acceptent uniquement des identifiants fictifs qui ne sont <b>ni collectés, ni transmis, ni enregistrés</b>.
+      </div>
       ${hasResume?`<div class="resume-banner"><span>Session précédente détectée (${Object.keys(saved.done||{}).length}/${BLANCS.length} tests terminés).</span><button class="o sm" onclick="resumeSaved()">Reprendre</button></div>`:''}
-      <label style="font-size:13px;color:var(--mu)">E-mail académique</label>
-      <input id="u" type="email" placeholder="e-mail académique (@usmba.ac.ma)" autocomplete="off" autocapitalize="none" spellcheck="false">
-      <label style="font-size:13px;color:var(--mu)">Mot de passe (CNE)</label>
+      <label for="u" style="font-size:13px;color:var(--mu)">Identifiant de simulation (fictif)</label>
+      <input id="u" type="text" value="etudiant.demo@simulation.local" placeholder="prenom.nom@simulation.local" autocomplete="off" autocapitalize="none" spellcheck="false">
+      <label for="p" style="font-size:13px;color:var(--mu)">Code de session d’essai (non personnel)</label>
       <div style="display:flex;gap:6px;align-items:center">
-        <input id="p" type="password" placeholder="Mot de passe (CNE)" autocomplete="off" style="flex:1">
+        <input id="p" type="password" value="DEMO2027" placeholder="Ex. DEMO2027 (fictif)" autocomplete="off" style="flex:1">
         <button type="button" onclick="$('p').type=$('p').type==='text'?'password':'text'" title="Afficher/masquer" style="padding:8px 10px">👁</button>
       </div>
       <div class="err" id="e"></div>
-      <button style="width:100%" onclick="doLogin()">Connexion</button>
-      <p style="font-size:12.5px;color:var(--mu);margin-top:12px">
-        Entraînement hors-ligne : utilisez votre e-mail académique (<b>@usmba.ac.ma</b>) et votre <b>CNE</b> comme mot de passe. Aucune donnée n’est envoyée.
-      </p>
-      <div style="background:#fdf2f2;border:1px solid #e5b4b4;border-left:4px solid var(--o);border-radius:4px;padding:9px 11px;margin-top:12px;font-size:11.5px;color:#5c1616;line-height:1.5">
+      <button id="startBtn" style="width:100%" onclick="doLogin()">Accéder à la simulation</button>
+      <div style="text-align:center;margin-top:8px">
+        <button type="button" class="l" style="font-size:12px" onclick="fillDemoCreds()">Réinitialiser les identifiants de démo</button>
+      </div>
+      <div style="background:#fff8f3;border:1px solid #f7c6a9;border-left:4px solid var(--o);border-radius:4px;padding:9px 11px;margin-top:12px;font-size:11.5px;color:#5c2408;line-height:1.5">
         <div style="font-weight:700;margin-bottom:4px">NB — Raccourcis clavier (simulation uniquement)</div>
         <div style="font-style:italic">
-          Dans le véritable examen numérique au centre, <b>aucun de ces raccourcis n’existe</b> : vous devrez saisir votre e-mail, votre CNE, la clef annoncée par le professeur et cliquer sur les boutons. Ici, ils sont ajoutés uniquement pour gagner du temps :
+          Dans un véritable examen numérique au centre, <b>aucun de ces raccourcis n’existe</b> : vous devrez saisir vos identifiants officiels, la clef annoncée par le professeur et cliquer sur les boutons. Ici, ils sont ajoutés uniquement pour gagner du temps :
         </div>
         <ul style="margin:5px 0 0;padding-left:18px">
-          <li><b>Entrée</b> : passer directement la connexion, la clef du test, ou aller à la <b>Page suivante</b>.</li>
+          <li><b>Entrée</b> : accéder directement à la simulation, valider la clef du test ou aller à la <b>Page suivante</b>.</li>
           <li><b>A – E</b> : cocher ou sélectionner la proposition correspondante (sur PC).</li>
           <li><b>F</b> : marquer / démarquer une question d’un drapeau.</li>
           <li><b>S</b> : afficher / masquer le brouillon (<i>Scratchpad</i>).</li>
@@ -493,69 +462,56 @@ function login(){
       </div>
       <div style="margin-top:12px;display:flex;justify-content:space-between;font-size:12px">
         <span style="color:var(--d)">Français (fr)</span>
-        <span style="background:var(--o);color:#fff;padding:2px 7px;border-radius:3px">Mode privé local</span>
+        <span style="background:var(--o);color:#fff;padding:2px 7px;border-radius:3px">Simulation hors-ligne</span>
       </div>
-      <div style="font-size:10.5px;color:var(--mu);font-style:italic;text-align:center;margin-top:10px">Outil indépendant d’entraînement hors-ligne — non affilié à une plateforme commerciale d’examen.</div>
+      <div style="font-size:10.5px;color:var(--mu);font-style:italic;text-align:center;margin-top:10px">Outil indépendant d’entraînement hors-ligne — non affilié à un établissement universitaire ni à un éditeur LMS.</div>
     </div>`;
+}
+
+function fillDemoCreds(){
+  if($('u')) $('u').value = 'etudiant.demo@simulation.local';
+  if($('p')) $('p').value = 'DEMO2027';
+  if($('e')) $('e').textContent = '';
 }
 
 function resumeSaved(){
   const saved = loadState();
   if(!saved) return;
-  S = Object.assign(S, saved);
+  S = Object.assign(S, saved, {U:{name:'Étudiant Démo', code:'DEMO'}});
   head();
   if(S.C){ startTimer(); showQuestion(); }
   else courses();
 }
 
 function doLogin(bypass = false){
-  const uEl = $('u'), pEl = $('p');
+  const uEl = $('u'), pEl = $('p'), eEl = $('e');
   const u = uEl ? uEl.value.trim() : '';
   const p = pEl ? pEl.value.trim() : '';
-  const validU = /^[a-zA-Z0-9._-]+@usmba\.ac\.ma$/i.test(u);
-  const validP = /^[A-Za-z]\d{7,10}$/.test(p);
-  if(!bypass){
-    if(!validU){
-      $('e').textContent = 'Adresse non valide : veuillez entrer votre e-mail académique (@usmba.ac.ma).';
-      return;
-    }
-    if(!validP){
-      $('e').textContent = 'Mot de passe (CNE) non valide : vérifiez le format (1 lettre suivie de chiffres, sans espace).';
-      return;
-    }
+  if(!bypass && /@usmba\.ac\.ma$/i.test(u)){
+    if(eEl) eEl.textContent = 'Par sécurité, ne saisissez pas votre véritable e-mail académique (@usmba.ac.ma). Utilisez un identifiant fictif (ex. etudiant.demo@simulation.local).';
+    return;
   }
-  const finalEmail = validU ? u : 'etudiant@usmba.ac.ma';
-  const finalCne = validP ? p.toUpperCase() : 'SIMULATION';
-  const local = finalEmail.split('@')[0];
-  const dispName = validU
-    ? (local.split(/[._-]+/).filter(Boolean).map(w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()).join(' ') || 'Étudiant')
-    : 'Étudiant';
-  S.U = {email:finalEmail, cne:finalCne, name:dispName};
+  const safeCode = (!bypass && p && /^[A-Za-z0-9_-]{3,12}$/.test(p) && !/^[A-Za-z]\d{7,10}$/.test(p))
+    ? p.toUpperCase()
+    : 'DEMO';
+  if(!bypass && /^[A-Za-z]\d{7,10}$/.test(p)){
+    if(eEl) eEl.textContent = 'Par sécurité, ne saisissez pas de numéro CNE réel. Utilisez un code fictif comme DEMO2027.';
+    return;
+  }
+  // Never store or transmit user-typed values in localStorage or JSON exports
+  S.U = {name:'Étudiant Démo', code:safeCode};
   S.ended = false;
-  autoLoggedIn = false;
-  saveProfile({name:dispName, code:finalCne, email:finalEmail, verified:true, lastLogin:Date.now()});
   saveState();
   head();
   courses();
 }
 
-function resetLogin(){
-  clearInterval(timer);
-  clearProfile();
-  autoLoggedIn = false;
-  S.U = null;
-  S.C = null;
-  saveState();
-  login();
-}
-
 function exportProgress(){
   const payload = {
-    version: 1,
+    version: 2,
     exportedAt: Date.now(),
-    profile: loadProfile(),
     state: {
-      U: S.U,
+      U: {name:'Étudiant'},
       pace: S.pace,
       mode: S.mode,
       activeMod: S.activeMod,
@@ -570,9 +526,8 @@ function exportProgress(){
   const blob = new Blob([JSON.stringify(payload, null, 2)], {type:'application/json'});
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const code = (S.U && S.U.cne ? S.U.cne : 'etudiant').replace(/[^a-zA-Z0-9_-]/g, '');
   a.href = url;
-  a.download = `atj_exam_progression_${code}.json`;
+  a.download = `progression_simulation_exam.json`;
   document.body.appendChild(a);
   a.click();
   a.remove();
@@ -600,11 +555,7 @@ function importProgress(input){
       }
       const cleanC = (st.C && BLANCS[st.C.i] && Array.isArray(st.C.order)) ? st.C : null;
       clearInterval(timer);
-      if(data.profile && data.profile.verified){
-        saveProfile(data.profile);
-      }
       if(st.keys && typeof st.keys === 'object') PROF_KEYS = st.keys;
-      const keepU = S.U;
       S = Object.assign(S, {
         pace: st.pace || 'exam',
         mode: st.mode || 'penalty',
@@ -614,7 +565,7 @@ function importProgress(input){
         ended: !!st.ended,
         rubric: st.rubric && typeof st.rubric === 'object' ? st.rubric : {},
         filter: st.filter || 'all',
-        U: st.U || (data.profile && data.profile.verified ? {email:data.profile.email||'', cne:data.profile.code||'', name:data.profile.name||'Étudiant Test'} : keepU)
+        U: {name:'Étudiant'}
       });
       saveState();
       head();
@@ -634,9 +585,8 @@ function courses(){
   const totalQ = BLANCS.reduce((s,b)=>s+b.q.length,0);
   const doneAll = Object.keys(S.done).length;
   $('m').innerHTML = `
-    ${autoLoggedIn && S.U ? `<div style="font-size:12.5px;color:#35595e;background:#eef6f7;border:1px solid #c6dfe2;border-radius:4px;padding:6px 10px;margin-bottom:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap"><span>Connecté automatiquement en tant que <b>${E(S.U.name)}</b>${S.U.cne?` / <b>${E(S.U.cne)}</b>`:''}</span><button class="l" style="font-size:12px" onclick="resetLogin()">Changer d’étudiant</button></div>` : ''}
     <h2>Mes cours</h2>
-    <p style="font-size:18px;margin-bottom:14px">Bienvenue, ${E(S.U.name)} ! 👋</p>
+    <p style="font-size:18px;margin-bottom:14px">Bienvenue ! 👋</p>
     ${S.C?`<div class="resume-banner"><span><b>Tentative ${S.C.n} en cours</b> sur ${E(BLANCS[S.C.i].short)} (question ${S.C.p+1}/${BLANCS[S.C.i].q.length}).</span><button class="o sm" onclick="showQuestion()">Reprendre</button></div>`:''}
     <div class="box">
       <div style="font-weight:600;margin-bottom:10px">Vue d’ensemble des cours</div>
@@ -2030,7 +1980,6 @@ function endSession(){
 function resetAll(){
   clearInterval(timer);
   clearState();
-  autoLoggedIn = false;
   PROF_KEYS = {};
   S = {U:null, pace:'exam', mode:'penalty', activeMod:'physio', done:{}, C:null, ended:false, rubric:{}, filter:'all'};
   login();
@@ -2478,7 +2427,7 @@ document.addEventListener('keydown', e => {
       startTest(pendingKeyBlanc, true);
       return;
     }
-    if(!S.U && $('u') && $('p')){
+    if(!S.U && $('startBtn')){
       e.preventDefault();
       doLogin(true);
       return;
